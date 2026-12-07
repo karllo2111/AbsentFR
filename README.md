@@ -316,23 +316,6 @@ Sesuai ketentuan **Guide Book TRASPAC Competition 2027 (Halaman 10)**, link repo
 
 ---
 
-## 🏆 Kepatuhan Terhadap Aspek Penilaian TRASPAC 2027
-
-| Aspek Penilaian | Bobot | Implementasi FaceAttend |
-| :--- | :---: | :--- |
-| **Logika Code** | **15%** | Algoritma EAR MediaPipe liveness detection, Cosine distance matching, Three-Tier schedule policy engine. |
-| **User Interface** | **15%** | Desain modern, clean, responsif, Tailwind CSS, animasi radar scan, feedback warna dinamis. |
-| **Keamanan Aplikasi** | **10%** | Password bcrypt, JWT Bearer Token, Database Unique Constraint, privasi biometrik murni vektor. |
-| **Easy Development** | **10%** | Script otomatis 1-klik `./start.sh` dan Docker Compose MariaDB tanpa instalasi manual yang rumit. |
-| **Kreativitas Ide** | **10%** | Anti-spoofing interaktif 2x kedipan client-side di browser tanpa server GPU mahal, multi-camera USB selector. |
-| **Performa Sistem** | **10%** | Client-side tracking di-throttle 15 FPS (hemat CPU), pencocokan wajah backend < 200ms. |
-| **Pengetahuan Dasar Code** | **10%** | Arsitektur modular dan rapi (Service Pattern, Schemas, Routers, Models). |
-| **Penggunaan Database** | **10%** | Relasional MariaDB/MySQL dengan ORM SQLAlchemy, foreign key cascade, dan migrasi Alembic. |
-| **Kerapihan Code** | **10%** | Indentasi konsisten, dokumentasi komentar lengkap, test suite pytest 21 passed. |
-| **TOTAL** | **100%** | **Potensi Nilai Maksimal untuk Menjadi Juara TRASPAC Competition 2027** |
-
----
-
 <div align="center">
   <b>Dibuat untuk TRASPAC Competition 2027</b><br>
   <i>"Innovate to Elevate the Future with Tech" — PT TRASPAC Makmur Sejahtera</i>

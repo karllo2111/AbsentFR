@@ -43,6 +43,11 @@ frontend/dist/
 frontend/dist-ssr/
 *.local
 
+# Generated pitch deck files
+FaceAttend_Pitch_Deck.pptx
+FaceAttend_Pitch_Deck.pdf
+make_pitchdeck.py
+
 # Logs & Databases
 *.log
 npm-debug.log*

@@ -27,18 +27,35 @@ def get_dashboard_stats(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Returns actual real-time attendance and user statistics computed from MySQL."""
+    """Returns real-time attendance and user statistics scoped to the active administrator."""
     today_date, _ = attendance_service.get_current_jakarta_time()
 
-    total_users = db.query(func.count(User.id)).scalar() or 0
-    active_users = db.query(func.count(User.id)).filter(User.is_active == True).scalar() or 0
-    registered_faces = db.query(func.count(FaceProfile.id)).scalar() or 0
+    total_users = (
+        db.query(func.count(User.id))
+        .filter(User.admin_id == current_admin.id)
+        .scalar()
+        or 0
+    )
+    active_users = (
+        db.query(func.count(User.id))
+        .filter(User.admin_id == current_admin.id, User.is_active == True)
+        .scalar()
+        or 0
+    )
+    registered_faces = (
+        db.query(func.count(FaceProfile.id))
+        .join(User, FaceProfile.user_id == User.id)
+        .filter(User.admin_id == current_admin.id)
+        .scalar()
+        or 0
+    )
 
     # Number of active users who have an attendance record for today (PRESENT, ON_TIME, TOLERATED, or LATE)
     present_today = (
         db.query(func.count(func.distinct(AttendanceRecord.user_id)))
         .join(User, AttendanceRecord.user_id == User.id)
         .filter(
+            User.admin_id == current_admin.id,
             AttendanceRecord.attendance_date == today_date,
             User.is_active == True,
             AttendanceRecord.status.in_(["PRESENT", "ON_TIME", "TOLERATED", "LATE"]),
@@ -51,6 +68,7 @@ def get_dashboard_stats(
         db.query(func.count(func.distinct(AttendanceRecord.user_id)))
         .join(User, AttendanceRecord.user_id == User.id)
         .filter(
+            User.admin_id == current_admin.id,
             AttendanceRecord.attendance_date == today_date,
             User.is_active == True,
             AttendanceRecord.status.in_(["ON_TIME", "PRESENT"]),
@@ -63,6 +81,7 @@ def get_dashboard_stats(
         db.query(func.count(func.distinct(AttendanceRecord.user_id)))
         .join(User, AttendanceRecord.user_id == User.id)
         .filter(
+            User.admin_id == current_admin.id,
             AttendanceRecord.attendance_date == today_date,
             User.is_active == True,
             AttendanceRecord.status == "TOLERATED",
@@ -75,6 +94,7 @@ def get_dashboard_stats(
         db.query(func.count(func.distinct(AttendanceRecord.user_id)))
         .join(User, AttendanceRecord.user_id == User.id)
         .filter(
+            User.admin_id == current_admin.id,
             AttendanceRecord.attendance_date == today_date,
             User.is_active == True,
             AttendanceRecord.status == "LATE",
@@ -107,10 +127,11 @@ def get_recent_attendance(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Retrieves the most recent attendance check-in records."""
+    """Retrieves the most recent attendance records scoped to the active administrator."""
     records = (
         db.query(AttendanceRecord, User)
         .join(User, AttendanceRecord.user_id == User.id)
+        .filter(User.admin_id == current_admin.id)
         .order_by(AttendanceRecord.check_in_at.desc())
         .limit(limit)
         .all()
@@ -127,6 +148,8 @@ def get_recent_attendance(
                 department=user.department,
                 attendance_date=record.attendance_date,
                 check_in_at=record.check_in_at,
+                check_out_at=record.check_out_at,
+                attendance_type=record.attendance_type or "CHECK_IN",
                 session_code=record.session_code,
                 status=record.status,
                 verification_method=record.verification_method,
@@ -149,12 +172,14 @@ def get_dashboard_overview(
     today_date, _ = attendance_service.get_current_jakarta_time()
     trend: List[AttendanceTrendDay] = []
 
-    # Compute 7-day history trend
+    # Compute 7-day history trend scoped to current_admin
     for i in range(6, -1, -1):
         day_date = today_date - timedelta(days=i)
         day_present = (
             db.query(func.count(func.distinct(AttendanceRecord.user_id)))
+            .join(User, AttendanceRecord.user_id == User.id)
             .filter(
+                User.admin_id == current_admin.id,
                 AttendanceRecord.attendance_date == day_date,
                 AttendanceRecord.status.in_(["PRESENT", "ON_TIME", "TOLERATED", "LATE"]),
             )

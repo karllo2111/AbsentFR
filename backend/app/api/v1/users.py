@@ -24,8 +24,8 @@ def list_users(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Lists registered users with search, filtering, and pagination."""
-    query = db.query(User)
+    """Lists registered users belonging to the active admin with search, filtering, and pagination."""
+    query = db.query(User).filter(User.admin_id == current_admin.id)
 
     if search:
         search_filter = f"%{search.strip()}%"
@@ -82,18 +82,32 @@ def create_user(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Creates a new user record."""
-    # Check identity number uniqueness
-    existing_id = db.query(User).filter(User.identity_number == user_in.identity_number.strip()).first()
+    """Creates a new user record scoped to the current administrator."""
+    # Check identity number uniqueness within this admin
+    existing_id = (
+        db.query(User)
+        .filter(
+            User.admin_id == current_admin.id,
+            User.identity_number == user_in.identity_number.strip(),
+        )
+        .first()
+    )
     if existing_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"User with ID number '{user_in.identity_number}' already exists.",
         )
 
-    # Check email uniqueness if provided
+    # Check email uniqueness within this admin if provided
     if user_in.email:
-        existing_email = db.query(User).filter(User.email == user_in.email.strip().lower()).first()
+        existing_email = (
+            db.query(User)
+            .filter(
+                User.admin_id == current_admin.id,
+                User.email == user_in.email.strip().lower(),
+            )
+            .first()
+        )
         if existing_email:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -101,6 +115,7 @@ def create_user(
             )
 
     new_user = User(
+        admin_id=current_admin.id,
         identity_number=user_in.identity_number.strip(),
         full_name=user_in.full_name.strip(),
         email=user_in.email.strip().lower() if user_in.email else None,
@@ -130,8 +145,8 @@ def get_user(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Retrieves user profile by ID."""
-    user = db.query(User).filter(User.id == user_id).first()
+    """Retrieves user profile by ID for the active administrator."""
+    user = db.query(User).filter(User.id == user_id, User.admin_id == current_admin.id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
@@ -155,13 +170,20 @@ def update_user(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Updates user information."""
-    user = db.query(User).filter(User.id == user_id).first()
+    """Updates user information scoped to the active administrator."""
+    user = db.query(User).filter(User.id == user_id, User.admin_id == current_admin.id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
     if user_in.identity_number and user_in.identity_number.strip() != user.identity_number:
-        existing_id = db.query(User).filter(User.identity_number == user_in.identity_number.strip()).first()
+        existing_id = (
+            db.query(User)
+            .filter(
+                User.admin_id == current_admin.id,
+                User.identity_number == user_in.identity_number.strip(),
+            )
+            .first()
+        )
         if existing_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -173,7 +195,11 @@ def update_user(
         email_str = user_in.email.strip().lower() if user_in.email else None
         if email_str != user.email:
             if email_str:
-                existing_email = db.query(User).filter(User.email == email_str).first()
+                existing_email = (
+                    db.query(User)
+                    .filter(User.admin_id == current_admin.id, User.email == email_str)
+                    .first()
+                )
                 if existing_email:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
@@ -212,8 +238,8 @@ def delete_user(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Deletes a user along with associated face profiles and attendance records."""
-    user = db.query(User).filter(User.id == user_id).first()
+    """Deletes a user belonging to the active admin along with associated face profiles and attendance records."""
+    user = db.query(User).filter(User.id == user_id, User.admin_id == current_admin.id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 

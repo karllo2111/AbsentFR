@@ -30,11 +30,11 @@ router = APIRouter(prefix="/attendance", tags=["Attendance"])
 def recognize_and_record_attendance(
     req: AttendanceRecognizeRequest,
     db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
 ):
     """
-    Public kiosk endpoint for live face recognition attendance.
-    Decodes the camera frame, computes identity embedding, compares with registered
-    users in MySQL, checks duplicate session attendance, and logs the event.
+    Protected scanner endpoint for live face recognition attendance strictly scoped
+    to the currently authenticated administrator's registered users and settings.
     """
     try:
         bgr_image = face_service.decode_base64_image(req.image)
@@ -47,10 +47,13 @@ def recognize_and_record_attendance(
             confidence_score=None,
         )
 
-    session_code = req.session_code or settings.DEFAULT_SESSION_CODE
+    session_code = req.session_code or attendance_service._get_admin_setting(
+        db, current_admin.id, "default_session_code", settings.DEFAULT_SESSION_CODE
+    )
     result = attendance_service.record_face_attendance(
         db=db,
         image_bgr=bgr_image,
+        admin_id=current_admin.id,
         session_code=session_code,
         attendance_type=req.attendance_type or "CHECK_IN",
     )
@@ -95,6 +98,7 @@ def record_manual_attendance(
     result = attendance_service.record_manual_attendance(
         db=db,
         user_id=req.user_id,
+        admin_id=current_admin.id,
         session_code=req.session_code or settings.DEFAULT_SESSION_CODE,
         attendance_type=req.attendance_type or "CHECK_IN",
         notes=req.notes or f"Manual override by admin '{current_admin.username}'",
@@ -144,10 +148,11 @@ def list_attendance_records(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Lists attendance logs with filtering, sorting, and pagination."""
+    """Lists attendance logs scoped to the active administrator with filtering, sorting, and pagination."""
     query = (
         db.query(AttendanceRecord, User)
         .join(User, AttendanceRecord.user_id == User.id)
+        .filter(User.admin_id == current_admin.id)
     )
 
     if search:
@@ -220,10 +225,11 @@ def export_attendance_csv(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
-    """Exports attendance records to a downloadable CSV spreadsheet."""
+    """Exports attendance records scoped to the active administrator to a downloadable CSV spreadsheet."""
     query = (
         db.query(AttendanceRecord, User)
         .join(User, AttendanceRecord.user_id == User.id)
+        .filter(User.admin_id == current_admin.id)
     )
 
     if search:

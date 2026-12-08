@@ -81,8 +81,9 @@ export default function DashboardLayout() {
               </div>
               <div className="truncate">
                 <p className="text-xs font-semibold text-slate-900 truncate">{admin?.username || 'Admin'}</p>
-                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 font-medium">
-                  <ShieldCheck className="w-2.5 h-2.5" /> Administrator
+                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 font-medium truncate max-w-[130px]">
+                  <ShieldCheck className="w-2.5 h-2.5 flex-shrink-0" />
+                  <span className="truncate">{admin?.organization_name || 'Administrator'}</span>
                 </span>
               </div>
             </div>

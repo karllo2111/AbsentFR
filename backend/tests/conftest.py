@@ -38,15 +38,23 @@ def db_session():
     # Seed admin user
     admin = Admin(
         username="admin",
+        organization_name="Default Org",
         password_hash=get_password_hash("admin123"),
     )
     session.add(admin)
     session.commit()
+    session.refresh(admin)
 
     yield session
 
     session.close()
     Base.metadata.drop_all(bind=test_engine)
+
+
+@pytest.fixture
+def default_admin(db_session):
+    """Returns the seeded default admin."""
+    return db_session.query(Admin).filter(Admin.username == "admin").first()
 
 
 @pytest.fixture(scope="function")

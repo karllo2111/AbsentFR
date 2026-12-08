@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { formatApiError } from '../services/api';
-import { Camera, Lock, User, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Camera, Lock, User, AlertCircle, ArrowRight, UserPlus } from 'lucide-react';
 
 export default function Login() {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
@@ -104,16 +104,17 @@ export default function Login() {
             </button>
           </form>
 
-          {/* Quick Demo Credentials Box */}
-          <div className="mt-6 pt-6 border-t border-slate-100 bg-slate-50/70 -mx-6 -mb-8 p-6 rounded-b-2xl">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-600 mb-1.5">
-              <ShieldCheck className="w-4 h-4 text-blue-600" />
-              <span>Initial Administrator Credentials:</span>
-            </div>
-            <div className="text-xs font-mono text-slate-500 flex justify-between bg-white px-3 py-1.5 rounded-md border border-slate-200">
-              <span>Username: <strong className="text-slate-800">admin</strong></span>
-              <span>Password: <strong className="text-slate-800">admin123</strong></span>
-            </div>
+          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
+            <p className="text-xs text-slate-600">
+              Don&apos;t have an admin workspace?{' '}
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Create New Account</span>
+              </Link>
+            </p>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-from app.schemas.auth import LoginRequest, Token, TokenData, AdminResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, Token, TokenData, AdminResponse
 from app.schemas.user import UserCreate, UserUpdate, UserResponse, UserListResponse
 from app.schemas.face_profile import FaceRegisterRequest, FaceProfileResponse, FaceRegistrationResult
 from app.schemas.attendance import (
@@ -13,6 +13,7 @@ from app.schemas.dashboard import DashboardStatsResponse, DashboardOverviewRespo
 
 __all__ = [
     "LoginRequest",
+    "RegisterRequest",
     "Token",
     "TokenData",
     "AdminResponse",

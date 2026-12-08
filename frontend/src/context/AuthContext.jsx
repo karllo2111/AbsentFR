@@ -51,6 +51,29 @@ export const AuthProvider = ({ children }) => {
     return meRes.data;
   };
 
+  const register = async (username, password, organizationName = '') => {
+    const payload = {
+      username: username.trim(),
+      password,
+      organization_name: organizationName.trim() || null,
+    };
+    const res = await api.post('/auth/register', payload);
+    const newToken = res.data.access_token;
+    localStorage.setItem('faceattend_token', newToken);
+    setToken(newToken);
+
+    const adminData =
+      res.data.admin ||
+      (
+        await api.get('/auth/me', {
+          headers: { Authorization: `Bearer ${newToken}` },
+        })
+      ).data;
+    setAdmin(adminData);
+    localStorage.setItem('faceattend_admin', JSON.stringify(adminData));
+    return adminData;
+  };
+
   const logout = () => {
     localStorage.removeItem('faceattend_token');
     localStorage.removeItem('faceattend_admin');
@@ -66,6 +89,7 @@ export const AuthProvider = ({ children }) => {
         isAuthenticated: !!token,
         loading,
         login,
+        register,
         logout,
       }}
     >
@@ -80,4 +104,8 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+};
+
+export const useOptionalAuth = () => {
+  return useContext(AuthContext);
 };

@@ -4,9 +4,10 @@ from app.models.user import User
 from app.models.attendance import AttendanceRecord
 
 
-def test_export_attendance_csv(client, db_session, admin_token_headers):
+def test_export_attendance_csv(client, db_session, admin_token_headers, default_admin):
     # Seed user & record
     user = User(
+        admin_id=default_admin.id,
         identity_number="STU-EXP",
         full_name="Export Tester",
         department="Science",

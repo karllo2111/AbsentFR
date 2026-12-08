@@ -25,7 +25,7 @@ def register_face_profile(
     Processes multi-frame webcam samples, rejects improper frames,
     generates a normalized centroid embedding, and stores it in MySQL.
     """
-    user = db.query(User).filter(User.id == req.user_id).first()
+    user = db.query(User).filter(User.id == req.user_id, User.admin_id == current_admin.id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
@@ -87,7 +87,12 @@ def get_face_profile(
     current_admin: Admin = Depends(get_current_admin),
 ):
     """Retrieves biometric profile metadata for a user (without exposing raw vector data)."""
-    profile = db.query(FaceProfile).filter(FaceProfile.user_id == user_id).first()
+    profile = (
+        db.query(FaceProfile)
+        .join(User, FaceProfile.user_id == User.id)
+        .filter(FaceProfile.user_id == user_id, User.admin_id == current_admin.id)
+        .first()
+    )
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No face profile found for this user.")
 
@@ -101,7 +106,12 @@ def delete_face_profile(
     current_admin: Admin = Depends(get_current_admin),
 ):
     """Deletes the facial profile of a user (biometric deletion policy)."""
-    profile = db.query(FaceProfile).filter(FaceProfile.user_id == user_id).first()
+    profile = (
+        db.query(FaceProfile)
+        .join(User, FaceProfile.user_id == User.id)
+        .filter(FaceProfile.user_id == user_id, User.admin_id == current_admin.id)
+        .first()
+    )
     if not profile:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Face profile not found.")
 

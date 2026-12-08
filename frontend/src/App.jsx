@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import DashboardLayout from './layouts/DashboardLayout';
 
 import Login from './pages/Login';
+import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Users from './pages/Users';
 import FacialRegistration from './pages/FacialRegistration';
@@ -35,22 +36,11 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          {/* Public login route */}
+          {/* Public auth routes */}
           <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
 
-          {/* Scanner route is accessible directly for kiosk attendance */}
-          <Route
-            path="/scanner"
-            element={
-              <DashboardLayout>
-                <AttendanceScanner />
-              </DashboardLayout>
-            }
-          >
-            <Route index element={<AttendanceScanner />} />
-          </Route>
-
-          {/* Protected administrator routes */}
+          {/* Protected administrator routes (including attendance scanner scoped to logged-in admin) */}
           <Route
             path="/"
             element={
@@ -60,6 +50,7 @@ export default function App() {
             }
           >
             <Route index element={<Dashboard />} />
+            <Route path="scanner" element={<AttendanceScanner />} />
             <Route path="users" element={<Users />} />
             <Route path="facial-registration" element={<FacialRegistration />} />
             <Route path="attendance-history" element={<AttendanceHistory />} />

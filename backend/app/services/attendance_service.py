@@ -20,20 +20,30 @@ class AttendanceService:
         return now_dt.date(), now_dt.replace(tzinfo=None)
 
     @classmethod
-    def calculate_attendance_status(cls, db: Session, check_in_dt: datetime) -> Tuple[str, str]:
-        """
-        Calculates whether check-in is ON_TIME or LATE based on configured work_start_time and late_tolerance_minutes.
-        Returns:
-            (status: "ON_TIME" or "LATE", timing_notes: str)
-        """
+    def _get_admin_setting(cls, db: Session, admin_id: Optional[int], key: str, default: str) -> str:
         from app.models.setting import SystemSetting
 
-        start_time_setting = db.query(SystemSetting).filter(SystemSetting.key == "work_start_time").first()
-        work_start = start_time_setting.value.strip() if start_time_setting and start_time_setting.value else settings.WORK_START_TIME
+        query = db.query(SystemSetting).filter(SystemSetting.key == key)
+        if admin_id is not None:
+            query = query.filter(SystemSetting.admin_id == admin_id)
+        item = query.first()
+        return item.value.strip() if item and item.value else default
 
-        tol_setting = db.query(SystemSetting).filter(SystemSetting.key == "late_tolerance_minutes").first()
+    @classmethod
+    def calculate_attendance_status(
+        cls,
+        db: Session,
+        check_in_dt: datetime,
+        admin_id: Optional[int] = None,
+    ) -> Tuple[str, str]:
+        """
+        Calculates whether check-in is ON_TIME, TOLERATED, or LATE based on the admin's
+        configured work_start_time and late_tolerance_minutes.
+        """
+        work_start = cls._get_admin_setting(db, admin_id, "work_start_time", settings.WORK_START_TIME)
+        tol_raw = cls._get_admin_setting(db, admin_id, "late_tolerance_minutes", str(settings.LATE_TOLERANCE_MINUTES))
         try:
-            tolerance = int(tol_setting.value) if tol_setting and tol_setting.value else settings.LATE_TOLERANCE_MINUTES
+            tolerance = int(tol_raw)
         except Exception:
             tolerance = settings.LATE_TOLERANCE_MINUTES
 
@@ -56,16 +66,17 @@ class AttendanceService:
             return "LATE", f"Late by {diff}m (Cutoff: {work_start} + {tolerance}m tolerance)"
 
     @classmethod
-    def calculate_checkout_status(cls, db: Session, checkout_dt: datetime) -> Tuple[str, str]:
+    def calculate_checkout_status(
+        cls,
+        db: Session,
+        checkout_dt: datetime,
+        admin_id: Optional[int] = None,
+    ) -> Tuple[str, str]:
         """
-        Calculates whether check-out is EARLY_LEAVE or PRESENT based on work_end_time.
-        Returns:
-            (status: "EARLY_LEAVE" or "PRESENT", timing_notes: str)
+        Calculates whether check-out is EARLY_LEAVE or PRESENT based on the admin's work_end_time.
         """
-        from app.models.setting import SystemSetting
-
-        end_time_setting = db.query(SystemSetting).filter(SystemSetting.key == "work_end_time").first()
-        work_end = end_time_setting.value.strip() if end_time_setting and end_time_setting.value else getattr(settings, "WORK_END_TIME", "17:00")
+        default_end = getattr(settings, "WORK_END_TIME", "17:00")
+        work_end = cls._get_admin_setting(db, admin_id, "work_end_time", default_end)
 
         try:
             eh, em = map(int, work_end.split(":"))
@@ -86,25 +97,36 @@ class AttendanceService:
         cls,
         db: Session,
         image_bgr,
+        admin_id: int,
         session_code: str = "REGULAR",
         attendance_type: str = "CHECK_IN",
         threshold_override: Optional[float] = None,
     ) -> Dict[str, Any]:
         """
-        Executes identity verification and records attendance event in MySQL.
-        attendance_type must be "CHECK_IN" or "CHECK_OUT".
-        Returns a structured dictionary with execution outcome and details.
+        Executes identity verification scoped strictly to the target admin's registered users
+        and records the attendance event in MySQL.
         """
         # Validate attendance_type
         attendance_type = attendance_type.upper() if attendance_type else "CHECK_IN"
         if attendance_type not in ("CHECK_IN", "CHECK_OUT"):
             attendance_type = "CHECK_IN"
 
-        # 1. Fetch active registered face profiles
+        # Resolve admin-specific recognition threshold if not explicitly overridden
+        effective_threshold = threshold_override
+        if effective_threshold is None:
+            raw_thresh = cls._get_admin_setting(
+                db, admin_id, "recognition_threshold", str(settings.RECOGNITION_THRESHOLD)
+            )
+            try:
+                effective_threshold = float(raw_thresh)
+            except Exception:
+                effective_threshold = settings.RECOGNITION_THRESHOLD
+
+        # 1. Fetch active registered face profiles scoped strictly to this admin
         active_profiles = (
             db.query(FaceProfile, User)
             .join(User, FaceProfile.user_id == User.id)
-            .filter(User.is_active == True)
+            .filter(User.admin_id == admin_id, User.is_active == True)
             .all()
         )
 
@@ -112,7 +134,7 @@ class AttendanceService:
             return {
                 "success": False,
                 "status": "NO_PROFILES",
-                "message": "No registered face profiles found in the database. Please register users first.",
+                "message": "No registered face profiles found for this admin workspace. Please register users first.",
                 "record": None,
                 "confidence_score": None,
             }
@@ -145,14 +167,14 @@ class AttendanceService:
         matched_candidate, best_distance = face_service.match_face(
             query_embedding=query_embedding,
             candidates=candidates,
-            custom_threshold=threshold_override,
+            custom_threshold=effective_threshold,
         )
 
         if not matched_candidate:
             return {
                 "success": False,
                 "status": "UNKNOWN_FACE",
-                "message": f"Face not recognized (Closest match distance: {best_distance:.3f}, threshold: {threshold_override or settings.RECOGNITION_THRESHOLD}).",
+                "message": f"Face not recognized (Closest match distance: {best_distance:.3f}, threshold: {effective_threshold}).",
                 "record": None,
                 "confidence_score": round(best_distance, 4),
             }
@@ -183,13 +205,11 @@ class AttendanceService:
                 "matched_user_name": matched_candidate["user_name"],
             }
 
-        # 5. Determine attendance status
+        # 5. Determine attendance status using this admin's schedule rules
         if attendance_type == "CHECK_IN":
-            # Apply ON_TIME / TOLERATED / LATE policy for check-in
-            att_status, timing_notes = cls.calculate_attendance_status(db, current_time)
+            att_status, timing_notes = cls.calculate_attendance_status(db, current_time, admin_id=admin_id)
         else:
-            # Apply EARLY_LEAVE vs PRESENT policy for check-out
-            att_status, timing_notes = cls.calculate_checkout_status(db, current_time)
+            att_status, timing_notes = cls.calculate_checkout_status(db, current_time, admin_id=admin_id)
 
         # 6. Insert new attendance record into MySQL
         new_record = AttendanceRecord(
@@ -214,7 +234,7 @@ class AttendanceService:
             return {
                 "success": False,
                 "status": "ALREADY_RECORDED",
-                "message": f"Attendance conflict: Record already exists for this session and type.",
+                "message": "Attendance conflict: Record already exists for this session and type.",
                 "record": None,
                 "confidence_score": round(best_distance, 4),
             }
@@ -233,16 +253,17 @@ class AttendanceService:
         cls,
         db: Session,
         user_id: int,
+        admin_id: int,
         session_code: str = "REGULAR",
         attendance_type: str = "CHECK_IN",
         notes: Optional[str] = "Manual check-in by authorized administrator",
     ) -> Dict[str, Any]:
-        """Admin override manual attendance logging. Supports CHECK_IN and CHECK_OUT."""
+        """Admin override manual attendance logging scoped to the active admin. Supports CHECK_IN and CHECK_OUT."""
         attendance_type = attendance_type.upper() if attendance_type else "CHECK_IN"
         if attendance_type not in ("CHECK_IN", "CHECK_OUT"):
             attendance_type = "CHECK_IN"
 
-        user = db.query(User).filter(User.id == user_id).first()
+        user = db.query(User).filter(User.id == user_id, User.admin_id == admin_id).first()
         if not user:
             return {"success": False, "status": "NOT_FOUND", "message": "User not found."}
 
@@ -278,9 +299,9 @@ class AttendanceService:
             }
 
         if attendance_type == "CHECK_IN":
-            att_status, timing_notes = cls.calculate_attendance_status(db, current_time)
+            att_status, timing_notes = cls.calculate_attendance_status(db, current_time, admin_id=admin_id)
         else:
-            att_status, timing_notes = cls.calculate_checkout_status(db, current_time)
+            att_status, timing_notes = cls.calculate_checkout_status(db, current_time, admin_id=admin_id)
 
         new_record = AttendanceRecord(
             user_id=user_id,

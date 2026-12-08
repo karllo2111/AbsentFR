@@ -26,11 +26,13 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Clear token on unauthorized response (except when attempting login)
-      if (!error.config.url.includes('/auth/login')) {
+      // Clear token on unauthorized response (except when attempting login/register)
+      const reqUrl = error.config?.url || '';
+      if (!reqUrl.includes('/auth/login') && !reqUrl.includes('/auth/register')) {
         localStorage.removeItem('faceattend_token');
         localStorage.removeItem('faceattend_admin');
-        if (window.location.pathname !== '/login') {
+        const path = window.location.pathname;
+        if (path !== '/login' && path !== '/register') {
           window.location.href = '/login';
         }
       }

@@ -40,3 +40,27 @@ def test_get_current_admin(client, admin_token_headers):
 def test_get_current_admin_unauthorized(client):
     response = client.get("/api/v1/auth/me")
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_register_admin_and_duplicate_rejection(client):
+    res = client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "admin_baru",
+            "password": "secret123",
+            "organization_name": "SMK Test 1",
+        },
+    )
+    assert res.status_code == status.HTTP_201_CREATED
+    data = res.json()
+    assert "access_token" in data
+    assert data["admin"]["username"] == "admin_baru"
+    assert data["admin"]["organization_name"] == "SMK Test 1"
+
+    # Duplicate username (case-insensitive) is rejected
+    dup_res = client.post(
+        "/api/v1/auth/register",
+        json={"username": "ADMIN_BARU", "password": "secret123"},
+    )
+    assert dup_res.status_code == status.HTTP_400_BAD_REQUEST
+    assert "already registered" in dup_res.json()["detail"]

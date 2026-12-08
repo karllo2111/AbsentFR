@@ -29,9 +29,12 @@ def seed():
         else:
             print(f"[*] Admin '{settings.INITIAL_ADMIN_USERNAME}' already exists.")
 
-        # 2. Seed sample users
+        db.flush()
+
+        # 2. Seed sample users scoped to default admin
         sample_users = [
             {
+                "admin_id": admin.id,
                 "identity_number": "EMP001",
                 "full_name": "Budi Santoso",
                 "email": "budi.santoso@example.com",
@@ -39,6 +42,7 @@ def seed():
                 "is_active": True,
             },
             {
+                "admin_id": admin.id,
                 "identity_number": "EMP002",
                 "full_name": "Siti Aminah",
                 "email": "siti.aminah@example.com",
@@ -46,6 +50,7 @@ def seed():
                 "is_active": True,
             },
             {
+                "admin_id": admin.id,
                 "identity_number": "EMP003",
                 "full_name": "Ahmad Fauzi",
                 "email": "ahmad.fauzi@example.com",
@@ -55,7 +60,14 @@ def seed():
         ]
 
         for user_data in sample_users:
-            existing = db.query(User).filter(User.identity_number == user_data["identity_number"]).first()
+            existing = (
+                db.query(User)
+                .filter(
+                    User.admin_id == admin.id,
+                    User.identity_number == user_data["identity_number"],
+                )
+                .first()
+            )
             if not existing:
                 user = User(**user_data)
                 db.add(user)

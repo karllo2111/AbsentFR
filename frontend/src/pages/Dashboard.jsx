@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { useOptionalAuth } from '../context/AuthContext';
 import {
   Users,
   UserCheck,
@@ -14,9 +15,12 @@ import {
   AlertTriangle,
   CheckCircle2,
   Scan,
+  Building2,
 } from 'lucide-react';
 
 export default function Dashboard() {
+  const auth = useOptionalAuth();
+  const admin = auth?.admin || null;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -74,7 +78,15 @@ export default function Dashboard() {
       {/* Welcome Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/60">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">System Overview</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">System Overview</h1>
+            {admin?.username && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/70">
+                <Building2 className="w-3.5 h-3.5" />
+                <span>{admin.organization_name ? `${admin.organization_name} (${admin.username})` : `Workspace: ${admin.username}`}</span>
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-0.5 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-slate-400" />
             <span>Attendance Date: <strong className="text-slate-700">{stats?.current_date}</strong></span>
@@ -216,7 +228,7 @@ export default function Dashboard() {
           <div className="mt-6 pt-6 border-t border-slate-700/60">
             <button
               onClick={() => navigate('/scanner')}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Camera className="w-4 h-4" />
               <span>Launch Live Kiosk</span>

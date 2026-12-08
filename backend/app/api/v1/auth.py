@@ -1,13 +1,20 @@
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import verify_password, create_access_token, decode_access_token, oauth2_scheme
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    decode_access_token,
+    oauth2_scheme,
+)
 from app.db.session import get_db
 from app.models.admin import Admin
-from app.schemas.auth import LoginRequest, Token, AdminResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, Token, AdminResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -34,6 +41,47 @@ def get_current_admin(
     return admin
 
 
+@router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
+def register(register_data: RegisterRequest, db: Session = Depends(get_db)):
+    """Registers a new administrator workspace with isolated data and default settings."""
+    from app.api.v1.settings import seed_default_settings
+
+    username_clean = register_data.username.strip()
+    existing = (
+        db.query(Admin)
+        .filter(func.lower(Admin.username) == username_clean.lower())
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Username '{username_clean}' is already registered.",
+        )
+
+    new_admin = Admin(
+        username=username_clean,
+        organization_name=register_data.organization_name,
+        password_hash=get_password_hash(register_data.password),
+    )
+    db.add(new_admin)
+    db.commit()
+    db.refresh(new_admin)
+
+    # Seed isolated default settings for this new admin
+    seed_default_settings(db, new_admin.id)
+
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        subject=new_admin.username,
+        expires_delta=access_token_expires,
+    )
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "admin": AdminResponse.model_validate(new_admin),
+    }
+
+
 @router.post("/login", response_model=Token)
 def login(login_data: LoginRequest, db: Session = Depends(get_db)):
     """Logs in an administrator and returns a JWT access token."""
@@ -50,7 +98,11 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
         subject=admin.username,
         expires_delta=access_token_expires,
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "admin": AdminResponse.model_validate(admin),
+    }
 
 
 @router.post("/token", response_model=Token, include_in_schema=False)
@@ -72,7 +124,11 @@ def login_for_access_token(
         subject=admin.username,
         expires_delta=access_token_expires,
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "admin": AdminResponse.model_validate(admin),
+    }
 
 
 @router.get("/me", response_model=AdminResponse)
